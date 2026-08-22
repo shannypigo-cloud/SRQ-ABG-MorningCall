@@ -163,7 +163,7 @@
 <script>
 // ---- CONFIG ------------------------------------------------------------
 // Paste your Apps Script web app URL (the one ending in /exec) below.
-const API_URL = "PASTE_YOUR_APPS_SCRIPT_EXEC_URL_HERE";
+const API_URL = "https://script.google.com/macros/s/AKfycbwuNBdSHF93vIWms-x1YPE3ApcDKh014yINUd-9q8xMYNtr3FXI26q3PD1a90LDorp7/exec";
 // -------------------------------------------------------------------------
 
 function num(v){ const n = parseFloat(v); return isNaN(n) ? 0 : n; }
@@ -212,7 +212,15 @@ function fillSide(prefix, rec){
 async function load(){
   try{
     const res = await fetch(API_URL + '?action=morning', { cache: 'no-store' });
-    const data = await res.json();
+    const raw = await res.text();
+
+    let data;
+    try{
+      data = JSON.parse(raw);
+    }catch(parseErr){
+      const snippet = raw.trim().slice(0, 120).replace(/\s+/g, ' ');
+      throw new Error('Server didn\'t return JSON (got: "' + snippet + '..."). Check the deployment is set to "Anyone" access and redeployed as a new version.');
+    }
 
     if(!data.success){
       throw new Error(data.error || 'Unknown API error');
