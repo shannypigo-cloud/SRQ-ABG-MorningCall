@@ -70,11 +70,30 @@
   }
   .mix .chip b{color:var(--navy-dark); font-weight:700;}
 
+  .dept-table{
+    width:100%; border-collapse:collapse; margin-top:14px; font-size:.82rem;
+    table-layout:fixed;
+  }
+  .dept-table th{
+    text-align:center; font-size:.68rem; text-transform:uppercase; letter-spacing:.3px;
+    color:var(--muted); font-weight:700; padding:6px 8px; border-bottom:1px solid var(--border);
+  }
+  .dept-table th:first-child, .dept-table td:first-child{ text-align:left; width:32%; }
+  .dept-table td{
+    padding:8px; border-bottom:1px solid var(--border); color:var(--text);
+    text-align:center;
+  }
+  .dept-table td:first-child{ font-weight:700; color:var(--navy-dark); }
+  .dept-table tfoot td{
+    font-weight:800; border-top:2px solid var(--border); border-bottom:none;
+    color:var(--navy-dark);
+  }
+
   .day-title{
     text-align:center; font-size:.78rem; font-weight:800; letter-spacing:1px;
     color:var(--navy); margin:22px 0 10px;
   }
-  .cards{display:grid; grid-template-columns:repeat(3,1fr); gap:10px;}
+  .cards{display:grid; grid-template-columns:repeat(2,1fr); gap:10px;}
   @media (max-width:520px){ .cards{grid-template-columns:1fr;} }
   .card{
     border-radius:12px; padding:14px; text-align:center;
@@ -148,11 +167,30 @@
 
   <div class="divider"></div>
 
+  <div class="block" id="scheduleBlock">
+    <div class="label">Today's schedule</div>
+    <div class="stat-row">
+      <div class="stat"><div class="k">Total Headcount</div><div class="v" id="s_headcount">–</div></div>
+      <div class="stat"><div class="k">Total Scheduled Hours</div><div class="v" id="s_hours">–</div></div>
+    </div>
+    <div class="stat-row" style="margin-top:8px;">
+      <div class="stat orange"><div class="k">AM Headcount / Hours</div><div class="v" id="s_am">–</div></div>
+      <div class="stat orange"><div class="k">PM Headcount / Hours</div><div class="v" id="s_pm">–</div></div>
+    </div>
+    <table class="dept-table" id="s_deptTable">
+      <thead>
+        <tr><th>Department</th><th>Shift</th><th>Headcount</th><th>Hours</th></tr>
+      </thead>
+      <tbody id="s_deptBody"></tbody>
+    </table>
+  </div>
+
+  <div class="divider"></div>
+
   <div class="day-title">TODAY</div>
   <div class="cards">
     <div class="card green"><div class="k">Reservations</div><div class="v" id="t_res">–</div></div>
     <div class="card red"><div class="k">Returns</div><div class="v" id="t_ret">–</div></div>
-    <div class="card yellow"><div class="k">MVA</div><div class="v" id="t_mva">–</div></div>
   </div>
 
   <div class="note">
@@ -164,6 +202,8 @@
 // ---- CONFIG ------------------------------------------------------------
 // Paste your Apps Script web app URL (the one ending in /exec) below.
 const API_URL = "https://script.google.com/macros/s/AKfycbzjxHn_wMwhDxYD2Bgki70q_5EyzsbC5hOKXYmLmqASI0TJ-V5tNhzQ9H6Izi6HuHdt/exec";
+// Deployment for the MasterSchedule Apps Script (separate project/sheet).
+const SCHEDULE_API_URL = "https://script.google.com/macros/s/AKfycbzBKlpBT3ZkNqyvxKLeaB6H0eLUigcsE33L5_bGjfGSKSQLPWv0t6kVAYJI0vBgF4Xa/exec";
 // -------------------------------------------------------------------------
 
 function num(v){ const n = parseFloat(v); return isNaN(n) ? 0 : n; }
@@ -179,8 +219,11 @@ function readyline(rec){
 
 function timeOnly(ts){
   if(!ts) return '';
-  const parts = ts.split(' ');
-  return parts.length > 1 ? '· ' + parts.slice(1).join(' ') : '';
+  const parts = ts.split(' '); // e.g. ["8/22/2026", "6:17:51", "AM"]
+  if(parts.length < 3) return '';
+  const hour = parts[1].split(':')[0];
+  const ampm = parts[2];
+  return '· ' + hour + ' ' + ampm;
 }
 
 const MIX_FIELDS = [
@@ -209,6 +252,90 @@ function fillSide(prefix, rec){
   document.getElementById(prefix + '_dirty').textContent = rec ? num(rec['QTA DIRTY']) : '—';
 }
 
+const DAYS = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+
+function timeToMinutes(t){
+  if(!t || t === 'off') return null;
+  const m = t.match(/^(\d{1,2}):(\d{2})$/);
+  if(!m) return null;
+  return parseInt(m[1], 10) * 60 + parseInt(m[2], 10);
+}
+
+async function loadSchedule(){
+  const hcEl = document.getElementById('s_headcount');
+  const hrEl = document.getElementById('s_hours');
+  const amEl = document.getElementById('s_am');
+  const pmEl = document.getElementById('s_pm');
+  const bodyEl = document.getElementById('s_deptBody');
+
+  if(SCHEDULE_API_URL.indexOf('PASTE_') === 0){
+    hcEl.textContent = '—'; hrEl.textContent = '—';
+    amEl.textContent = '—'; pmEl.textContent = '—';
+    bodyEl.innerHTML = '';
+    return;
+  }
+
+  try{
+    const res = await fetch(SCHEDULE_API_URL, { cache: 'no-store' });
+    const data = await res.json();
+    if(!data.ok) throw new Error(data.error || 'Schedule API error');
+
+    const todayName = DAYS[new Date().getDay()];
+    let headcount = 0;
+    let totalMinutes = 0;
+    let amHeadcount = 0, amMinutes = 0;
+    let pmHeadcount = 0, pmMinutes = 0;
+    const byGroup = {}; // key = "Dept|Shift" -> { dept, shift, headcount, minutes }
+
+    (data.employees || []).forEach(function(emp){
+      const day = emp.schedule && emp.schedule[todayName];
+      if(!day) return;
+      const inMin = timeToMinutes(day.in);
+      const outMin = timeToMinutes(day.out);
+      if(inMin === null || outMin === null) return; // "off" or unparseable
+
+      let diff = outMin - inMin;
+      if(diff < 0) diff += 24 * 60; // overnight shift
+      if(diff >= 6 * 60) diff -= 30; // unpaid 30-min lunch on 6+ hour shifts
+
+      headcount++;
+      totalMinutes += diff;
+
+      // Shift classification: start time before noon = AM, otherwise PM.
+      const shift = inMin < 12 * 60 ? 'AM' : 'PM';
+      if(shift === 'AM'){ amHeadcount++; amMinutes += diff; }
+      else { pmHeadcount++; pmMinutes += diff; }
+
+      const dept = emp.position || 'Unassigned';
+      const key = dept + '|' + shift;
+      if(!byGroup[key]) byGroup[key] = { dept: dept, shift: shift, headcount: 0, minutes: 0 };
+      byGroup[key].headcount++;
+      byGroup[key].minutes += diff;
+    });
+
+    hcEl.textContent = headcount;
+    hrEl.textContent = (totalMinutes / 60).toFixed(1);
+    amEl.textContent = amHeadcount + ' / ' + (amMinutes / 60).toFixed(1) + 'h';
+    pmEl.textContent = pmHeadcount + ' / ' + (pmMinutes / 60).toFixed(1) + 'h';
+
+    const groupKeys = Object.keys(byGroup).sort(function(a, b){
+      const ga = byGroup[a], gb = byGroup[b];
+      if(ga.dept !== gb.dept) return ga.dept.localeCompare(gb.dept);
+      return ga.shift.localeCompare(gb.shift); // AM before PM
+    });
+
+    bodyEl.innerHTML = groupKeys.map(function(key){
+      const g = byGroup[key];
+      return '<tr><td>' + g.dept + '</td><td>' + g.shift + '</td><td>' + g.headcount + '</td><td>' + (g.minutes / 60).toFixed(1) + '</td></tr>';
+    }).join('') + '<tr><td>Total</td><td>—</td><td>' + headcount + '</td><td>' + (totalMinutes / 60).toFixed(1) + '</td></tr>';
+
+  }catch(err){
+    hcEl.textContent = '—'; hrEl.textContent = '—';
+    amEl.textContent = '—'; pmEl.textContent = '—';
+    bodyEl.innerHTML = '';
+  }
+}
+
 async function load(){
   try{
     const res = await fetch(API_URL + '?action=morning', { cache: 'no-store' });
@@ -232,11 +359,9 @@ async function load(){
     document.getElementById('openedTime').textContent = timeOnly(data.openedUpWith && data.openedUpWith.Timestamp);
     document.getElementById('currentTime').textContent = timeOnly(data.current && data.current.Timestamp);
 
-    // Reservations/Returns come off the latest entry; MVA isn't in the
-    // scorecard sheet yet, so it's left blank until we wire a source for it.
+    // Reservations/Returns come off the latest entry.
     document.getElementById('t_res').textContent = data.current ? num(data.current['Reservations']) : '—';
     document.getElementById('t_ret').textContent = data.current ? num(data.current['Returns']) : '—';
-    document.getElementById('t_mva').textContent = '—';
 
     const now = new Date();
     document.getElementById('stampDate').textContent = now.toLocaleDateString('en-US', { month:'short', day:'numeric', year:'numeric' });
@@ -249,7 +374,9 @@ async function load(){
 }
 
 load();
+loadSchedule();
 setInterval(load, 5 * 60 * 1000); // refresh every 5 minutes
+setInterval(loadSchedule, 5 * 60 * 1000);
 </script>
 
 </body>
