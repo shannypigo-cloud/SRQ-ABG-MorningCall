@@ -88,6 +88,14 @@
     font-weight:800; border-top:2px solid var(--border); border-bottom:none;
     color:var(--navy-dark);
   }
+  .dept-table tr.dept-subtotal td{
+    font-weight:700; color:var(--navy-dark); background:#EEF3FB;
+    border-bottom:1px solid var(--border);
+  }
+  .dept-table tr.grand-total td{
+    font-weight:800; color:var(--navy-dark); border-top:2px solid var(--navy);
+    border-bottom:none; background:#E4EBF7;
+  }
 
   .day-title{
     text-align:center; font-size:.78rem; font-weight:800; letter-spacing:1px;
@@ -176,6 +184,14 @@
     <div class="stat-row" style="margin-top:8px;">
       <div class="stat orange"><div class="k">AM Headcount / Hours</div><div class="v" id="s_am">–</div></div>
       <div class="stat orange"><div class="k">PM Headcount / Hours</div><div class="v" id="s_pm">–</div></div>
+    </div>
+    <div class="stat-row" style="margin-top:8px;">
+      <div class="stat"><div class="k">AM Drivers</div><div class="v" id="s_am_drivers">–</div></div>
+      <div class="stat"><div class="k">PM Drivers</div><div class="v" id="s_pm_drivers">–</div></div>
+    </div>
+    <div class="stat-row" style="margin-top:8px;">
+      <div class="stat orange"><div class="k">AM VSA</div><div class="v" id="s_am_vsa">–</div></div>
+      <div class="stat orange"><div class="k">PM VSA</div><div class="v" id="s_pm_vsa">–</div></div>
     </div>
     <table class="dept-table" id="s_deptTable">
       <thead>
@@ -271,6 +287,10 @@ async function loadSchedule(){
   if(SCHEDULE_API_URL.indexOf('PASTE_') === 0){
     hcEl.textContent = '—'; hrEl.textContent = '—';
     amEl.textContent = '—'; pmEl.textContent = '—';
+    document.getElementById('s_am_drivers').textContent = '—';
+    document.getElementById('s_pm_drivers').textContent = '—';
+    document.getElementById('s_am_vsa').textContent = '—';
+    document.getElementById('s_pm_vsa').textContent = '—';
     bodyEl.innerHTML = '';
     return;
   }
@@ -318,20 +338,49 @@ async function loadSchedule(){
     amEl.textContent = amHeadcount + ' / ' + (amMinutes / 60).toFixed(1) + 'h';
     pmEl.textContent = pmHeadcount + ' / ' + (pmMinutes / 60).toFixed(1) + 'h';
 
+    document.getElementById('s_am_drivers').textContent = (byGroup['Driver|AM'] ? byGroup['Driver|AM'].headcount : 0);
+    document.getElementById('s_pm_drivers').textContent = (byGroup['Driver|PM'] ? byGroup['Driver|PM'].headcount : 0);
+    document.getElementById('s_am_vsa').textContent = (byGroup['VSA|AM'] ? byGroup['VSA|AM'].headcount : 0);
+    document.getElementById('s_pm_vsa').textContent = (byGroup['VSA|PM'] ? byGroup['VSA|PM'].headcount : 0);
+
     const groupKeys = Object.keys(byGroup).sort(function(a, b){
       const ga = byGroup[a], gb = byGroup[b];
       if(ga.dept !== gb.dept) return ga.dept.localeCompare(gb.dept);
       return ga.shift.localeCompare(gb.shift); // AM before PM
     });
 
-    bodyEl.innerHTML = groupKeys.map(function(key){
+    // Per-department totals (AM + PM combined), inserted right after that
+    // department's shift rows.
+    const byDeptTotal = {};
+    groupKeys.forEach(function(key){
       const g = byGroup[key];
-      return '<tr><td>' + g.dept + '</td><td>' + g.shift + '</td><td>' + g.headcount + '</td><td>' + (g.minutes / 60).toFixed(1) + '</td></tr>';
-    }).join('') + '<tr><td>Total</td><td>—</td><td>' + headcount + '</td><td>' + (totalMinutes / 60).toFixed(1) + '</td></tr>';
+      if(!byDeptTotal[g.dept]) byDeptTotal[g.dept] = { headcount: 0, minutes: 0 };
+      byDeptTotal[g.dept].headcount += g.headcount;
+      byDeptTotal[g.dept].minutes += g.minutes;
+    });
+
+    let rowsHtml = '';
+    let lastDept = null;
+    groupKeys.forEach(function(key, i){
+      const g = byGroup[key];
+      rowsHtml += '<tr><td>' + g.dept + '</td><td>' + g.shift + '</td><td>' + g.headcount + '</td><td>' + (g.minutes / 60).toFixed(1) + '</td></tr>';
+
+      const isLastRowForDept = (i === groupKeys.length - 1) || byGroup[groupKeys[i + 1]].dept !== g.dept;
+      if(isLastRowForDept){
+        const dt = byDeptTotal[g.dept];
+        rowsHtml += '<tr class="dept-subtotal"><td>' + g.dept + ' Total</td><td>—</td><td>' + dt.headcount + '</td><td>' + (dt.minutes / 60).toFixed(1) + '</td></tr>';
+      }
+    });
+
+    bodyEl.innerHTML = rowsHtml + '<tr class="grand-total"><td>Total</td><td>—</td><td>' + headcount + '</td><td>' + (totalMinutes / 60).toFixed(1) + '</td></tr>';
 
   }catch(err){
     hcEl.textContent = '—'; hrEl.textContent = '—';
     amEl.textContent = '—'; pmEl.textContent = '—';
+    document.getElementById('s_am_drivers').textContent = '—';
+    document.getElementById('s_pm_drivers').textContent = '—';
+    document.getElementById('s_am_vsa').textContent = '—';
+    document.getElementById('s_pm_vsa').textContent = '—';
     bodyEl.innerHTML = '';
   }
 }
