@@ -74,6 +74,23 @@
   }
   .mix .chip b{color:var(--navy-dark); font-weight:700;}
 
+  .rate-row{
+    display:flex; gap:8px; margin-top:8px;
+  }
+  .rate-box{
+    flex:1; border-radius:10px; padding:10px 12px;
+    text-align:center;
+  }
+  .rate-box .pct{ font-size:1.3rem; font-weight:800; line-height:1.1; }
+  .rate-box .sub{ font-size:.68rem; margin-top:2px; opacity:.85; }
+  .rate-box.ready{ background:#EAF1FC; }
+  .rate-box.ready .pct, .rate-box.ready .k{ color:var(--navy-dark); }
+  .rate-box.dirty{ background:#FEF1E1; }
+  .rate-box.dirty .pct, .rate-box.dirty .k{ color:#9A5C0E; }
+  .rate-box .k{
+    font-size:.68rem; font-weight:700; text-transform:uppercase; letter-spacing:.3px;
+  }
+
   .dept-table{
     width:100%; border-collapse:collapse; margin-top:14px; font-size:.82rem;
     table-layout:fixed;
@@ -160,6 +177,7 @@
         <div class="stat"><div class="k">QTA Clean</div><div class="v" id="o_clean">–</div></div>
         <div class="stat"><div class="k">QTA Dirty</div><div class="v" id="o_dirty">–</div></div>
       </div>
+      <div class="rate-row" id="o_rates"></div>
     </div>
     <div class="block">
       <div class="label">At this time we have <span id="currentTime"></span></div>
@@ -176,6 +194,7 @@
         <div class="stat"><div class="k">QTA Clean</div><div class="v" id="c_clean">–</div></div>
         <div class="stat"><div class="k">QTA Dirty</div><div class="v" id="c_dirty">–</div></div>
       </div>
+      <div class="rate-row" id="c_rates"></div>
     </div>
   </div>
 
@@ -263,6 +282,24 @@ function renderMix(elId, rec){
   }).join('');
 }
 
+function renderRates(elId, rec){
+  const el = document.getElementById(elId);
+  if(!rec){ el.innerHTML = ''; return; }
+  const clean = num(rec['QTA CLEAN']);
+  const dirty = num(rec['QTA DIRTY']);
+  const total = clean + dirty;
+  if(total === 0){ el.innerHTML = ''; return; }
+
+  const readyPct = Math.round((clean / total) * 100);
+  const dirtyPct = 100 - readyPct;
+
+  el.innerHTML =
+    '<div class="rate-box ready"><div class="k">Ready Rate</div><div class="pct">' + readyPct + '%</div>' +
+      '<div class="sub">' + clean + ' of ' + total + ' QTA vehicles are clean</div></div>' +
+    '<div class="rate-box dirty"><div class="k">Dirty Rate</div><div class="pct">' + dirtyPct + '%</div>' +
+      '<div class="sub">' + dirty + ' of ' + total + ' QTA vehicles are dirty</div></div>';
+}
+
 function fillSide(prefix, rec){
   document.getElementById(prefix + '_readyline').textContent = rec ? readyline(rec) : '—';
   document.getElementById(prefix + '_rtn').textContent = rec ? num(rec['RETURNS ( 26 SPACES)']) : '—';
@@ -271,6 +308,7 @@ function fillSide(prefix, rec){
   document.getElementById(prefix + '_drivers').textContent = rec ? num(rec['DRIVERS']) : '—';
   document.getElementById(prefix + '_clean').textContent = rec ? num(rec['QTA CLEAN']) : '—';
   document.getElementById(prefix + '_dirty').textContent = rec ? num(rec['QTA DIRTY']) : '—';
+  renderRates(prefix + '_rates', rec);
 }
 
 const DAYS = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
