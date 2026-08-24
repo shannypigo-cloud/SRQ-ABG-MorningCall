@@ -185,11 +185,10 @@
     <div class="label">Today's schedule</div>
     <div class="stat-row">
       <div class="stat"><div class="k">Total Headcount</div><div class="v" id="s_headcount">–</div></div>
-      <div class="stat"><div class="k">Total Scheduled Hours</div><div class="v" id="s_hours">–</div></div>
     </div>
     <div class="stat-row" style="margin-top:8px;">
-      <div class="stat orange"><div class="k">AM Headcount / Hours</div><div class="v" id="s_am">–</div></div>
-      <div class="stat orange"><div class="k">PM Headcount / Hours</div><div class="v" id="s_pm">–</div></div>
+      <div class="stat orange"><div class="k">AM Headcount</div><div class="v" id="s_am">–</div></div>
+      <div class="stat orange"><div class="k">PM Headcount</div><div class="v" id="s_pm">–</div></div>
     </div>
     <div class="stat-row" style="margin-top:8px;">
       <div class="stat"><div class="k">AM Drivers</div><div class="v" id="s_am_drivers">–</div></div>
@@ -201,7 +200,7 @@
     </div>
     <table class="dept-table" id="s_deptTable">
       <thead>
-        <tr><th>Department</th><th>Shift</th><th>Headcount</th><th>Hours</th></tr>
+        <tr><th>Department</th><th>Shift</th><th>Headcount</th></tr>
       </thead>
       <tbody id="s_deptBody"></tbody>
     </table>
@@ -285,13 +284,12 @@ function timeToMinutes(t){
 
 async function loadSchedule(){
   const hcEl = document.getElementById('s_headcount');
-  const hrEl = document.getElementById('s_hours');
   const amEl = document.getElementById('s_am');
   const pmEl = document.getElementById('s_pm');
   const bodyEl = document.getElementById('s_deptBody');
 
   if(SCHEDULE_API_URL.indexOf('PASTE_') === 0){
-    hcEl.textContent = '—'; hrEl.textContent = '—';
+    hcEl.textContent = '—';
     amEl.textContent = '—'; pmEl.textContent = '—';
     document.getElementById('s_am_drivers').textContent = '—';
     document.getElementById('s_pm_drivers').textContent = '—';
@@ -340,9 +338,8 @@ async function loadSchedule(){
     });
 
     hcEl.textContent = headcount;
-    hrEl.textContent = (totalMinutes / 60).toFixed(1);
-    amEl.textContent = amHeadcount + ' / ' + (amMinutes / 60).toFixed(1) + 'h';
-    pmEl.textContent = pmHeadcount + ' / ' + (pmMinutes / 60).toFixed(1) + 'h';
+    amEl.textContent = amHeadcount;
+    pmEl.textContent = pmHeadcount;
 
     document.getElementById('s_am_drivers').textContent = (byGroup['Driver|AM'] ? byGroup['Driver|AM'].headcount : 0);
     document.getElementById('s_pm_drivers').textContent = (byGroup['Driver|PM'] ? byGroup['Driver|PM'].headcount : 0);
@@ -369,19 +366,19 @@ async function loadSchedule(){
     let lastDept = null;
     groupKeys.forEach(function(key, i){
       const g = byGroup[key];
-      rowsHtml += '<tr><td>' + g.dept + '</td><td>' + g.shift + '</td><td>' + g.headcount + '</td><td>' + (g.minutes / 60).toFixed(1) + '</td></tr>';
+      rowsHtml += '<tr><td>' + g.dept + '</td><td>' + g.shift + '</td><td>' + g.headcount + '</td></tr>';
 
       const isLastRowForDept = (i === groupKeys.length - 1) || byGroup[groupKeys[i + 1]].dept !== g.dept;
       if(isLastRowForDept){
         const dt = byDeptTotal[g.dept];
-        rowsHtml += '<tr class="dept-subtotal"><td>' + g.dept + ' Total</td><td>—</td><td>' + dt.headcount + '</td><td>' + (dt.minutes / 60).toFixed(1) + '</td></tr>';
+        rowsHtml += '<tr class="dept-subtotal"><td>' + g.dept + ' Total</td><td>—</td><td>' + dt.headcount + '</td></tr>';
       }
     });
 
-    bodyEl.innerHTML = rowsHtml + '<tr class="grand-total"><td>Total</td><td>—</td><td>' + headcount + '</td><td>' + (totalMinutes / 60).toFixed(1) + '</td></tr>';
+    bodyEl.innerHTML = rowsHtml + '<tr class="grand-total"><td>Total</td><td>—</td><td>' + headcount + '</td></tr>';
 
   }catch(err){
-    hcEl.textContent = '—'; hrEl.textContent = '—';
+    hcEl.textContent = '—';
     amEl.textContent = '—'; pmEl.textContent = '—';
     document.getElementById('s_am_drivers').textContent = '—';
     document.getElementById('s_pm_drivers').textContent = '—';
